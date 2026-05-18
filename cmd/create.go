@@ -6,7 +6,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/serverista/agent-identity-management/pkg/crypto"
+	"github.com/serverista/agent-identity-management/pkg/identity"
 	"github.com/serverista/agent-identity-management/pkg/keystore"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -71,40 +71,10 @@ var createCmd = &cobra.Command{
 			password = p1
 		}
 
-		pub, priv, err := crypto.GenerateKeyPair()
+		mgr := identity.NewManager("./keystore")
+		id, err := mgr.CreateIdentity(name, password)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "Error generating keys:", err)
-			os.Exit(1)
-		}
-
-		did := crypto.GenerateDIDKey(pub)
-
-		if name == "" {
-			name = did
-			exists, _ := keystore.IdentityExists(name)
-			if exists {
-				fmt.Fprintf(os.Stderr, "Error: An identity with the DID '%s' already exists.\n", name)
-				os.Exit(1)
-			}
-		}
-
-		encryptedPriv, salt, nonce, err := crypto.EncryptPrivateKey(priv, password)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "Error encrypting private key:", err)
-			os.Exit(1)
-		}
-
-		id := &keystore.Identity{
-			Name:                name,
-			DID:                 did,
-			PublicKey:           pub,
-			EncryptedPrivateKey: encryptedPriv,
-			Salt:                salt,
-			Nonce:               nonce,
-		}
-
-		if err := keystore.SaveIdentity(id); err != nil {
-			fmt.Fprintln(os.Stderr, "Error saving identity:", err)
+			fmt.Fprintln(os.Stderr, "Error creating identity:", err)
 			os.Exit(1)
 		}
 
@@ -117,7 +87,7 @@ var createCmd = &cobra.Command{
 			fmt.Println(string(data))
 		} else {
 			fmt.Println("Successfully created and securely stored identity.")
-			fmt.Printf("DID: %s\n", did)
+			fmt.Printf("DID: %s\n", id.DID)
 		}
 	},
 }

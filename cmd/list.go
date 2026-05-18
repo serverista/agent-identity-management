@@ -6,7 +6,7 @@ import (
 	"os"
 	"text/tabwriter"
 
-	"github.com/serverista/agent-identity-management/pkg/keystore"
+	"github.com/serverista/agent-identity-management/pkg/identity"
 	"github.com/spf13/cobra"
 )
 
@@ -16,7 +16,8 @@ var listCmd = &cobra.Command{
 	Run: func(cmd *cobra.Command, args []string) {
 		jsonOutput, _ := cmd.Flags().GetBool("json")
 
-		identities, err := keystore.ListIdentities()
+		mgr := identity.NewManager("./keystore")
+		identities, err := mgr.ListIdentities()
 		if err != nil {
 			fmt.Println("Error listing identities:", err)
 			return
