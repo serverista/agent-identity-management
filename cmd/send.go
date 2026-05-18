@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,7 +9,7 @@ import (
 	"time"
 
 	"github.com/serverista/agent-identity-management/pkg/crypto"
-	"github.com/serverista/agent-identity-management/pkg/keystore"
+	"github.com/serverista/agent-identity-management/pkg/identity"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -39,7 +38,8 @@ var sendCmd = &cobra.Command{
 			os.Exit(1)
 		}
 
-		id, err := keystore.LoadIdentity(name)
+		mgr := identity.NewManager("./keystore")
+		_, err := mgr.LoadIdentity(name)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Error loading identity:", err)
 			os.Exit(1)
@@ -63,23 +63,14 @@ var sendCmd = &cobra.Command{
 			password = p
 		}
 
-		privBytes, err := crypto.DecryptPrivateKey(id.EncryptedPrivateKey, id.Salt, id.Nonce, password)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "Error decrypting private key (wrong password?):", err)
-			os.Exit(1)
-		}
-
-		edPriv := ed25519.PrivateKey(privBytes)
-		evmPriv, err := crypto.DeriveEVMKey(edPriv)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "Error deriving EVM key:", err)
-			os.Exit(1)
-		}
-
-		evmAddr := crypto.GetEVMAddress(evmPriv)
-
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
+
+		evmAddr, err := mgr.GetEVMAddress(name, password)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Error deriving EVM address:", err)
+			os.Exit(1)
+		}
 
 		var decimals uint8 = 18
 		if tokenAddr != "" {
@@ -101,7 +92,7 @@ var sendCmd = &cobra.Command{
 		}
 
 		if !jsonOutput {
-			fmt.Fprintf(os.Stderr, "Derived Base Address: %s\n", evmAddr.Hex())
+			fmt.Fprintf(os.Stderr, "Derived Base Address: %s\n", evmAddr)
 			if tokenAddr != "" {
 				fmt.Fprintf(os.Stderr, "Sending %s tokens (scaled raw value: %s) to %s on %s...\n", amountStr, val.String(), toAddr, rpcURL)
 			} else {
@@ -109,7 +100,7 @@ var sendCmd = &cobra.Command{
 			}
 		}
 
-		txHash, err := crypto.SendEVMTransaction(ctx, rpcURL, evmPriv, toAddr, val, tokenAddr)
+		txHash, err := mgr.SendTransaction(ctx, name, password, rpcURL, toAddr, amountStr, tokenAddr)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Error sending transaction:", err)
 			os.Exit(1)
@@ -117,15 +108,15 @@ var sendCmd = &cobra.Command{
 
 		if jsonOutput {
 			out := map[string]interface{}{
-				"status":              "success",
-				"derived_address":     evmAddr.Hex(),
-				"transaction_hash":    txHash,
-				"to":                  toAddr,
-				"amount":              amountStr,
-				"amount_scaled":       val.String(),
-				"token_contract":      tokenAddr,
-				"decimals":            decimals,
-				"rpc":                 rpcURL,
+				"status":           "success",
+				"derived_address":  evmAddr,
+				"transaction_hash": txHash,
+				"to":               toAddr,
+				"amount":           amountStr,
+				"amount_scaled":    val.String(),
+				"token_contract":   tokenAddr,
+				"decimals":         decimals,
+				"rpc":              rpcURL,
 			}
 			data, err := json.MarshalIndent(out, "", "  ")
 			if err != nil {

@@ -1,15 +1,13 @@
 package cmd
 
 import (
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
 	"syscall"
 
-	"github.com/serverista/agent-identity-management/pkg/crypto"
-	"github.com/serverista/agent-identity-management/pkg/keystore"
+	"github.com/serverista/agent-identity-management/pkg/identity"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -23,7 +21,8 @@ var signCmd = &cobra.Command{
 		name := args[0]
 		payload := []byte(args[1])
 
-		id, err := keystore.LoadIdentity(name)
+		mgr := identity.NewManager("./keystore")
+		id, err := mgr.LoadIdentity(name)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Error loading identity:", err)
 			os.Exit(1)
@@ -47,14 +46,11 @@ var signCmd = &cobra.Command{
 			password = p
 		}
 
-		privBytes, err := crypto.DecryptPrivateKey(id.EncryptedPrivateKey, id.Salt, id.Nonce, password)
+		signature, err := mgr.SignPayload(name, password, payload)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "Error decrypting private key (wrong password?):", err)
+			fmt.Fprintln(os.Stderr, "Error signing payload:", err)
 			os.Exit(1)
 		}
-
-		priv := ed25519.PrivateKey(privBytes)
-		signature := ed25519.Sign(priv, payload)
 
 		if jsonOutput {
 			out := map[string]string{

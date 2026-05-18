@@ -10,6 +10,21 @@ import (
 
 var KeystoreDir = "./keystore"
 
+// Store manages the local filesystem storage of agent identities.
+type Store struct {
+	KeystoreDir string
+}
+
+// NewStore creates a new Store with the specified keystore directory.
+func NewStore(dir string) *Store {
+	return &Store{KeystoreDir: dir}
+}
+
+// defaultStore returns a Store instance using the package-level KeystoreDir.
+func defaultStore() *Store {
+	return &Store{KeystoreDir: KeystoreDir}
+}
+
 // Identity represents an agent identity stored in the keystore.
 type Identity struct {
 	Name                string `json:"name"`
@@ -21,19 +36,24 @@ type Identity struct {
 }
 
 // EnsureKeystoreDir creates the keystore directory if it doesn't exist.
+func (s *Store) EnsureKeystoreDir() error {
+	return os.MkdirAll(s.KeystoreDir, 0700) // Ensure tight permissions
+}
+
+// EnsureKeystoreDir creates the default keystore directory if it doesn't exist.
 func EnsureKeystoreDir() error {
-	return os.MkdirAll(KeystoreDir, 0700) // Ensure tight permissions
+	return defaultStore().EnsureKeystoreDir()
 }
 
 // IdentityExists checks if an identity with the given name already exists.
-func IdentityExists(name string) (bool, error) {
-	if err := EnsureKeystoreDir(); err != nil {
+func (s *Store) IdentityExists(name string) (bool, error) {
+	if err := s.EnsureKeystoreDir(); err != nil {
 		return false, fmt.Errorf("failed to ensure keystore directory: %w", err)
 	}
 
 	safeName := strings.ReplaceAll(name, "/", "_")
 	safeName = strings.ReplaceAll(safeName, "\\", "_")
-	filename := filepath.Join(KeystoreDir, fmt.Sprintf("%s.json", safeName))
+	filename := filepath.Join(s.KeystoreDir, fmt.Sprintf("%s.json", safeName))
 
 	_, err := os.Stat(filename)
 	if err == nil {
@@ -45,16 +65,21 @@ func IdentityExists(name string) (bool, error) {
 	return false, fmt.Errorf("failed to check if identity exists: %w", err)
 }
 
+// IdentityExists checks if an identity with the given name already exists in the default store.
+func IdentityExists(name string) (bool, error) {
+	return defaultStore().IdentityExists(name)
+}
+
 // SaveIdentity saves the given identity to a JSON file named `<name>.json` in the keystore directory.
-func SaveIdentity(id *Identity) error {
-	if err := EnsureKeystoreDir(); err != nil {
+func (s *Store) SaveIdentity(id *Identity) error {
+	if err := s.EnsureKeystoreDir(); err != nil {
 		return fmt.Errorf("failed to ensure keystore directory: %w", err)
 	}
 
 	// Simple sanitization for filename
 	safeName := strings.ReplaceAll(id.Name, "/", "_")
 	safeName = strings.ReplaceAll(safeName, "\\", "_")
-	filename := filepath.Join(KeystoreDir, fmt.Sprintf("%s.json", safeName))
+	filename := filepath.Join(s.KeystoreDir, fmt.Sprintf("%s.json", safeName))
 
 	data, err := json.MarshalIndent(id, "", "  ")
 	if err != nil {
@@ -69,11 +94,16 @@ func SaveIdentity(id *Identity) error {
 	return nil
 }
 
+// SaveIdentity saves the given identity to the default keystore.
+func SaveIdentity(id *Identity) error {
+	return defaultStore().SaveIdentity(id)
+}
+
 // LoadIdentity loads the identity with the specified name from the keystore.
-func LoadIdentity(name string) (*Identity, error) {
+func (s *Store) LoadIdentity(name string) (*Identity, error) {
 	safeName := strings.ReplaceAll(name, "/", "_")
 	safeName = strings.ReplaceAll(safeName, "\\", "_")
-	filename := filepath.Join(KeystoreDir, fmt.Sprintf("%s.json", safeName))
+	filename := filepath.Join(s.KeystoreDir, fmt.Sprintf("%s.json", safeName))
 
 	data, err := os.ReadFile(filename)
 	if err != nil {
@@ -91,13 +121,18 @@ func LoadIdentity(name string) (*Identity, error) {
 	return &id, nil
 }
 
+// LoadIdentity loads the identity with the specified name from the default keystore.
+func LoadIdentity(name string) (*Identity, error) {
+	return defaultStore().LoadIdentity(name)
+}
+
 // ListIdentities returns a list of all identities found in the keystore directory.
-func ListIdentities() ([]*Identity, error) {
-	if err := EnsureKeystoreDir(); err != nil {
+func (s *Store) ListIdentities() ([]*Identity, error) {
+	if err := s.EnsureKeystoreDir(); err != nil {
 		return nil, fmt.Errorf("failed to ensure keystore directory: %w", err)
 	}
 
-	entries, err := os.ReadDir(KeystoreDir)
+	entries, err := os.ReadDir(s.KeystoreDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read keystore directory: %w", err)
 	}
@@ -108,7 +143,7 @@ func ListIdentities() ([]*Identity, error) {
 			continue
 		}
 
-		filename := filepath.Join(KeystoreDir, entry.Name())
+		filename := filepath.Join(s.KeystoreDir, entry.Name())
 		data, err := os.ReadFile(filename)
 		if err != nil {
 			// Skip files we can't read
@@ -125,4 +160,9 @@ func ListIdentities() ([]*Identity, error) {
 	}
 
 	return identities, nil
+}
+
+// ListIdentities returns a list of all identities found in the default keystore directory.
+func ListIdentities() ([]*Identity, error) {
+	return defaultStore().ListIdentities()
 }

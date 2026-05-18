@@ -1,13 +1,11 @@
 package cmd
 
 import (
-	"crypto/ed25519"
 	"fmt"
 	"os"
 	"syscall"
 
-	"github.com/serverista/agent-identity-management/pkg/crypto"
-	"github.com/serverista/agent-identity-management/pkg/keystore"
+	"github.com/serverista/agent-identity-management/pkg/identity"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -20,7 +18,8 @@ var addressCmd = &cobra.Command{
 		name := args[0]
 		jsonOutput, _ := cmd.Flags().GetBool("json")
 
-		id, err := keystore.LoadIdentity(name)
+		mgr := identity.NewManager("./keystore")
+		_, err := mgr.LoadIdentity(name)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Error loading identity:", err)
 			os.Exit(1)
@@ -41,25 +40,16 @@ var addressCmd = &cobra.Command{
 			password = p
 		}
 
-		privBytes, err := crypto.DecryptPrivateKey(id.EncryptedPrivateKey, id.Salt, id.Nonce, password)
+		evmAddr, err := mgr.GetEVMAddress(name, password)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "Error decrypting private key:", err)
+			fmt.Fprintln(os.Stderr, "Error deriving EVM address:", err)
 			os.Exit(1)
 		}
-
-		edPriv := ed25519.PrivateKey(privBytes)
-		evmPriv, err := crypto.DeriveEVMKey(edPriv)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "Error deriving EVM key:", err)
-			os.Exit(1)
-		}
-
-		evmAddr := crypto.GetEVMAddress(evmPriv)
 
 		if jsonOutput {
-			fmt.Printf("{\n  \"name\": \"%s\",\n  \"address\": \"%s\"\n}\n", id.Name, evmAddr.Hex())
+			fmt.Printf("{\n  \"name\": \"%s\",\n  \"address\": \"%s\"\n}\n", name, evmAddr)
 		} else {
-			fmt.Printf("Derived Base Address for '%s': %s\n", id.Name, evmAddr.Hex())
+			fmt.Printf("Derived Base Address for '%s': %s\n", name, evmAddr)
 		}
 	},
 }

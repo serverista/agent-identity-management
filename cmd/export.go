@@ -1,16 +1,12 @@
 package cmd
 
 import (
-	"crypto/ed25519"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"syscall"
 
-	"github.com/ethereum/go-ethereum/crypto"
-	cryptoHelper "github.com/serverista/agent-identity-management/pkg/crypto"
-	"github.com/serverista/agent-identity-management/pkg/keystore"
+	"github.com/serverista/agent-identity-management/pkg/identity"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -24,7 +20,8 @@ var exportCmd = &cobra.Command{
 		name := args[0]
 		jsonOutput, _ := cmd.Flags().GetBool("json")
 
-		id, err := keystore.LoadIdentity(name)
+		mgr := identity.NewManager("./keystore")
+		id, err := mgr.LoadIdentity(name)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Error loading identity:", err)
 			os.Exit(1)
@@ -45,29 +42,18 @@ var exportCmd = &cobra.Command{
 			password = p
 		}
 
-		privBytes, err := cryptoHelper.DecryptPrivateKey(id.EncryptedPrivateKey, id.Salt, id.Nonce, password)
+		edSeedHex, edPrivHex, evmHex, err := mgr.ExportKeys(name, password)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "Error decrypting private key:", err)
+			fmt.Fprintln(os.Stderr, "Error exporting private keys:", err)
 			os.Exit(1)
-		}
-
-		edPriv := ed25519.PrivateKey(privBytes)
-		edSeed := edPriv.Seed()
-
-		evmPriv, err := cryptoHelper.DeriveEVMKey(edPriv)
-		var evmHex string
-		if err != nil {
-			evmHex = "failed to derive: " + err.Error()
-		} else {
-			evmHex = hex.EncodeToString(crypto.FromECDSA(evmPriv))
 		}
 
 		if jsonOutput {
 			out := map[string]string{
 				"name":                id.Name,
 				"did":                 id.DID,
-				"ed25519_seed":        hex.EncodeToString(edSeed),
-				"ed25519_private_key": hex.EncodeToString(edPriv),
+				"ed25519_seed":        edSeedHex,
+				"ed25519_private_key": edPrivHex,
 				"evm_private_key":     evmHex,
 			}
 			data, err := json.MarshalIndent(out, "", "  ")
@@ -79,8 +65,8 @@ var exportCmd = &cobra.Command{
 		} else {
 			fmt.Printf("Private Key Export for Identity '%s':\n", id.Name)
 			fmt.Println("--------------------------------------------------------------------------------")
-			fmt.Printf("Ed25519 Private Key Seed (32-bytes hex):\n  %s\n\n", hex.EncodeToString(edSeed))
-			fmt.Printf("Ed25519 Full Private Key (64-bytes hex):\n  %s\n\n", hex.EncodeToString(edPriv))
+			fmt.Printf("Ed25519 Private Key Seed (32-bytes hex):\n  %s\n\n", edSeedHex)
+			fmt.Printf("Ed25519 Full Private Key (64-bytes hex):\n  %s\n\n", edPrivHex)
 			fmt.Printf("Derived EVM Private Key (32-bytes hex):\n  %s\n", evmHex)
 			fmt.Println("--------------------------------------------------------------------------------")
 		}
