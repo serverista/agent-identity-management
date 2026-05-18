@@ -184,11 +184,64 @@ func GetTokenDecimals(ctx context.Context, rpcURL string, tokenAddressStr string
 	}
 
 	if len(result) == 0 {
-		return 0, fmt.Errorf("empty response for decimals()")
+		return 0, fmt.Errorf("empty response: make sure the contract address is correct and exists on the specified RPC network (did you omit the testnet --rpc flag?)")
 	}
 
 	// The result is a 32-byte word (uint256 or uint8 padded to 32 bytes)
 	decimals := big.NewInt(0).SetBytes(result)
 	return uint8(decimals.Uint64()), nil
 }
+
+// FormatAmount formats a scaled integer amount (wei) to its human-readable decimal float representation.
+func FormatAmount(amount *big.Int, decimals uint8) string {
+	amountFloat := new(big.Float).SetInt(amount)
+	multiplier := new(big.Float).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(decimals)), nil))
+	scaled := new(big.Float).Quo(amountFloat, multiplier)
+	return scaled.Text('f', -1)
+}
+
+// GetNativeBalance retrieves the native currency (ETH) balance of a given owner address.
+func GetNativeBalance(ctx context.Context, rpcURL string, ownerAddress common.Address) (*big.Int, error) {
+	client, err := ethclient.DialContext(ctx, rpcURL)
+	if err != nil {
+		return nil, fmt.Errorf("failed to dial rpc: %w", err)
+	}
+	defer client.Close()
+
+	return client.BalanceAt(ctx, ownerAddress, nil)
+}
+
+// GetTokenBalance queries the ERC-20 contract for the balance of a given owner address.
+func GetTokenBalance(ctx context.Context, rpcURL string, tokenAddressStr string, ownerAddress common.Address) (*big.Int, error) {
+	client, err := ethclient.DialContext(ctx, rpcURL)
+	if err != nil {
+		return nil, fmt.Errorf("failed to dial rpc: %w", err)
+	}
+	defer client.Close()
+
+	tokenAddress := common.HexToAddress(tokenAddressStr)
+	balanceOfFnSignature := []byte("balanceOf(address)")
+	hash := ethcrypto.Keccak256Hash(balanceOfFnSignature)
+	methodID := hash[:4]
+
+	paddedAddress := common.LeftPadBytes(ownerAddress.Bytes(), 32)
+	txData := append(methodID, paddedAddress...)
+
+	msg := ethereum.CallMsg{
+		To:   &tokenAddress,
+		Data: txData,
+	}
+
+	result, err := client.CallContract(ctx, msg, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to call balanceOf(): %w", err)
+	}
+
+	if len(result) == 0 {
+		return nil, fmt.Errorf("empty response: make sure the contract address is correct and exists on the specified RPC network (did you omit the testnet --rpc flag?)")
+	}
+
+	return big.NewInt(0).SetBytes(result), nil
+}
+
 

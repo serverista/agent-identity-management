@@ -127,6 +127,26 @@ To perform transactions on the testnet without spending real funds:
 - `--token` (string, optional): ERC-20 token contract address. If provided, the command will dynamically query the contract for decimals, estimate gas, and perform an ERC-20 transfer.
 - `--json` (boolean, optional): Output the transaction status, derived address, transaction hash, and detailed metadata in JSON format.
 
+### Check EVM Balance
+
+You can query the native currency (ETH) or custom ERC-20 token balance of an identity's derived Base address:
+
+```bash
+# Check native ETH balance on Base Mainnet
+./agent-id balance <agent_name>
+
+# Check native ETH balance on Base Sepolia Testnet
+./agent-id balance <agent_name> --rpc https://sepolia.base.org
+
+# Check custom ERC-20 token balance (e.g. USDC on Base Mainnet)
+./agent-id balance <agent_name> --token 0x036CbD53842c5426634e7929541eC2318f3dCF7e
+```
+
+**Flags:**
+- `--rpc` (string, optional): Base EVM RPC URL (defaults to `https://mainnet.base.org`).
+- `--token` (string, optional): ERC-20 token contract address to query balance of.
+- `--json` (boolean, optional): Outputs the balance details as JSON.
+
 ### Export Private Keys
 
 You can securely decrypt an identity and export the raw cryptographic keys in hex format:
@@ -148,7 +168,7 @@ Upon entering the password, the command will display:
 If you are building scripts or programmatic workflows, the CLI provides helpful flags and configurations to bypass interactive prompts and output raw data:
 
 - **Environment Variable:** Set the `SERVERISTA_AGENT_PASSWORD` environment variable to securely pass the keystore password without an interactive prompt.
-- **JSON Output:** Append the `--json` flag to `create`, `list`, `sign`, `address`, `send`, or `export` commands to output the data as a beautifully formatted JSON string directly to `stdout`. All logs or interactive prompts will be securely diverted to `stderr` or suppressed.
+- **JSON Output:** Append the `--json` flag to `create`, `list`, `sign`, `address`, `send`, `balance`, or `export` commands to output the data as a beautifully formatted JSON string directly to `stdout`. All logs or interactive prompts will be securely diverted to `stderr` or suppressed.
 
 ```bash
 # Example automated signing flow
