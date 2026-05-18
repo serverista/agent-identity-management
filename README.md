@@ -1,5 +1,9 @@
 # Agent Identity Management
 
+<p align="center">
+  <img src="aim.png" alt="Agent Identity Management Logo" width="600" />
+</p>
+
 This project provides a Command Line Interface (CLI) tool for managing agent identities. It offers functionality for secure identity generation, local keystore management, and `did:key` generation.
 
 ## Features
